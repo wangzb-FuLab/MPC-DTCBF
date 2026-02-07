@@ -54,5 +54,5 @@ function cost = calculate_cost(uav_pos, sub_target, current_vel)
     end
     
     % 总成本 = 距离成本 + 速度成本权重
-    cost = 0.8*distance_cost + 0.2 * velocity_cost;
+    cost = distance_cost + 0.3 * velocity_cost;
 end

@@ -16,11 +16,11 @@ function params = initialization()
     params.I_inv = inv(params.I);        % 惯性矩阵的逆
     
     % MPC-CBF参数
-    params.N = 10;                   % 预测步长
+    params.N = 6;                   % 预测步长
     params.Q = diag([10,10,20]);    % 状态权重矩阵
     params.R = diag([0.1,0.1,0.1]); % 控制权重矩阵
     params.safety_margin = 0.3;     % 安全裕度
-    params.gama = 0.3;             % CBF收敛系数
+    params.alpha = 0.3;            % CBF收敛系数
     params.gamma_A = 0.3;        % A ∈ (0, 0.5]
     params.gamma_c = 0.5;        % 可调整的参数c
     params.gamma_l_E = 2.0;      % 距离阈值

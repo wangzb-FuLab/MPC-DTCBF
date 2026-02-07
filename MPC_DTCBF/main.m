@@ -8,7 +8,7 @@ addpath('utils');
 params = initialization();
 
 % 主仿真循环
-main_simulation_loop(params);
+params = main_simulation_loop(params);
 
 % 数据导出和分析
 data_export_and_analysis(params);

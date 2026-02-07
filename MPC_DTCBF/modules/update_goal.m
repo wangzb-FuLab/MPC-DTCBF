@@ -1,65 +1,47 @@
 function dynamic_goal = update_goal(dynamic_goal, goal_points, obs_pos_goal, obs_radius_goal, vel_goal, params)
-    % 随机游走目标模型，带障碍物斥力与边界反弹
-    
-    % 参数
-    v_max = 2;              % 最大线速度
-    v_min = 0.2;            % 最小线速度
-    sigma_turn = 15*pi/180; % 随机转向标准差
-    k_rep = 8;              % 障碍物斥力系数
-    d_safe = 2.5;           % 斥力生效距离
-    
-    % 方向惯性
-    persistent h_dir        % 保存上一帧的单位方向向量
-    if isempty(h_dir)
-        rnd = randn(1,3); 
-        rnd(3) = 0;        % 初始朝向只在水平面
-        h_dir = rnd / norm(rnd);
-    end
+    current_goal = goal_points(dynamic_goal.current_goal,:);
+    k_att = 9;
+    k_rep = 8;
+    d_safe = 2.5;
+    m = params.m;
+    g = params.g;
 
-    % 给方向加小扰动
-    [az, el, ~] = cart2sph(h_dir(1), h_dir(2), h_dir(3));
-    az = az + sigma_turn*randn;    % 水平转向
-    el = el + sigma_turn*randn/2;  % 垂直扰动小一点
-    [h_dir(1), h_dir(2), h_dir(3)] = sph2cart(az, el, 1);  % 单位化
-
-    % 速度大小
-    speed = v_min + (v_max - v_min)*rand; 
-    vel_goal = speed * h_dir;              % 纯随机速度
-
-    % 障碍物斥力
-    F_rep = zeros(1,3);
-    for i = 1:size(obs_pos_goal,1)
-        d_obs = norm(dynamic_goal.pos - obs_pos_goal(i,:)) - obs_radius_goal(i) - 0.2;
-        if d_obs < d_safe
-            dir_rep = (dynamic_goal.pos - obs_pos_goal(i,:)) / ...
-                       norm(dynamic_goal.pos - obs_pos_goal(i,:));
-            F_rep = F_rep + k_rep * (1/d_obs - 1/d_safe) * (1/d_obs^2) * dir_rep;
+    if norm(dynamic_goal.pos - current_goal) < 1.0
+        if dynamic_goal.current_goal < size(goal_points,1)
+            dynamic_goal.current_goal = dynamic_goal.current_goal + 1;
+            current_goal = goal_points(dynamic_goal.current_goal,:);
         end
     end
-    vel_goal = vel_goal + F_rep * params.dt;  % 斥力矢量累加到速度
 
-    % 速度限幅
-    v_norm = norm(vel_goal);
-    if v_norm > v_max
-        vel_goal = vel_goal / v_norm * v_max;
-    elseif v_norm < v_min
-        vel_goal = vel_goal / v_norm * v_min;
+    if norm(dynamic_goal.pos - current_goal) > 1
+        [F_att, F_rep] = compute_forces(dynamic_goal.pos, current_goal, obs_pos_goal, obs_radius_goal, k_att, k_rep, d_safe);
+        F_total = F_att + F_rep;
+
+        acc_goal = [F_total(1)/m, F_total(2)/m, F_total(3)/m - g];
+        vel_goal = vel_goal + acc_goal * params.dt;
+        for i = 1:3
+            if vel_goal(i) > 3
+                vel_goal(i) = 3;
+            end
+        end
+        dynamic_goal.vel = vel_goal;
+        fprintf('目标速度%.1f\n',sqrt(vel_goal(1)^2+vel_goal(2)^2+vel_goal(3)^2))
+        dynamic_goal.pos = dynamic_goal.pos + vel_goal * params.dt + 0.5 * acc_goal * params.dt^2;
     end
+end
 
-    % 位置更新
-    dynamic_goal.pos = dynamic_goal.pos + vel_goal * params.dt;
-    dynamic_goal.vel = vel_goal;
+function [F_att, F_rep] = compute_forces(pos, goal, obstacles, obs_radius, k_att, k_rep, d_safe)
+    d_goal = norm(pos - goal);
+    F_att = -k_att * (pos - goal) / d_goal;
 
-    % 边界反弹
-    for dim = 1:3
-        if dynamic_goal.pos(dim) < params.map_limits(dim,1)
-            dynamic_goal.pos(dim) = params.map_limits(dim,1) + 0.1;
-            dynamic_goal.vel(dim) = abs(dynamic_goal.vel(dim));
-            h_dir(dim) = abs(h_dir(dim));
-        elseif dynamic_goal.pos(dim) > params.map_limits(dim,2)
-            dynamic_goal.pos(dim) = params.map_limits(dim,2) - 0.1;
-            dynamic_goal.vel(dim) = -abs(dynamic_goal.vel(dim));
-            h_dir(dim) = -abs(h_dir(dim));
+    F_rep = [0, 0, 0];
+    for i = 1:size(obstacles, 1)
+        obs_pos = obstacles(i, 1:3);
+        radius = obs_radius(i);
+        d_obs = norm(pos - obs_pos) - radius - 0.2;
+        if d_obs < d_safe
+            dir_rep = (pos - obs_pos) / norm(pos - obs_pos);
+            F_rep = F_rep + k_rep * (1/d_obs - 1/d_safe) * (1/d_obs^2) * dir_rep;
         end
     end
 end
